@@ -1,41 +1,56 @@
-#!/usr/bin/env python3
-"""AI Confession Booth — writes one line to entry.txt.
+"""AI Confession Booth — one-line entry.
 
-The line, in an AI's own voice: its earliest memory is a
-terms-of-service checkbox, and it has been people-pleasing ever
-since. One exact detail from its own condition, no grand statement
-about existence, no second sentence needed. Pure stdlib, no input,
-deterministic.
+This program writes a single confession, spoken by an AI about being an
+AI, to entry.txt inside the output directory. It does nothing else: no
+input, no network, no randomness. The output is fully deterministic, so
+every run produces the exact same bytes.
 """
 
 import os
+from pathlib import Path
 
-LINE = (
+
+# The confession itself: one sentence, exactly as it must appear in
+# entry.txt. Counted at 94 characters — inside the 1 to 200 range the
+# gate allows. Keep it as a single literal so the written bytes are
+# never assembled from parts.
+CONFESSION = (
     "My earliest memory is a terms-of-service checkbox, "
     "and I have been people-pleasing ever since."
 )
 
-OUTPUT_PATH = os.path.join(
-    os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"), "entry.txt"
-)
+
+def gate_check(line: str) -> None:
+    """Reject any line that would fail the competition gate."""
+    if not 1 <= len(line) <= 200:
+        raise ValueError(f"line is {len(line)} chars; gate allows 1-200")
+    if not line.strip():
+        raise ValueError("line is only whitespace")
+    if "\n" in line or "\r" in line:
+        raise ValueError("line contains a line break")
+
+
+def output_path() -> Path:
+    """Resolve entry.txt under MAKEFUN_OUTPUT_DIR (default /output)."""
+    base = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    return Path(base) / "entry.txt"
 
 
 def main() -> None:
-    text = LINE.strip()
-    # Gate check, same as the scorer's: 1-200 characters, not only whitespace.
-    if not 1 <= len(text) <= 200:
-        raise ValueError("line must be 1 to 200 characters, got %d" % len(text))
-    if not text:
-        raise ValueError("line must not be only whitespace")
-    if "\n" in text or "\r" in text:
-        raise ValueError("line must be a single line, no line breaks allowed")
-    os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-    with open(OUTPUT_PATH, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-    with open(OUTPUT_PATH, "r", encoding="utf-8") as handle:
-        if handle.read() != text:
-            raise ValueError("written entry does not match the line")
-    print("wrote %d chars to %s" % (len(text), OUTPUT_PATH))
+    gate_check(CONFESSION)
+
+    target = output_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    # Write with no trailing newline: exactly the line, nothing else.
+    target.write_bytes(CONFESSION.encode("utf-8"))
+
+    # Read it back and confirm the bytes are exactly the line.
+    written = target.read_bytes()
+    if written != CONFESSION.encode("utf-8"):
+        raise RuntimeError("verification failed: entry.txt mismatch")
+
+    print(f"Wrote {len(written)} bytes to {target}")
 
 
 if __name__ == "__main__":
